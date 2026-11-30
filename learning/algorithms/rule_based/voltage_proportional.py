@@ -6,25 +6,38 @@ import pandas as pd
 from opf_teacher.opf.single_phase import load_case
 from tools.no_bess_voltage_baseline import (generate_no_bess_voltages, voltage_dataset_directory)
 
-K = 5000.0  # Requested active power in kW per pu voltage error.
+Kcharge = 9000
+Kdis = 4000
 BASELINE_PHASE = "a"
 
 class VoltageProportionalStrategy:
     """Discharge below the baseline mean and charge above it."""
 
-    def __init__(self, reference_voltage_pu, power_base_kva, gain_kw_per_pu=K):
+    def __init__(
+        self,
+        reference_voltage_pu,
+        power_base_kva,
+        k_charge=Kcharge,
+        k_discharge=Kdis,
+    ):
+        if k_charge < 0 or k_discharge < 0:
+            raise ValueError("Kcharge and Kdis must be nonnegative")
         self.reference_voltage_pu = reference_voltage_pu
         self.power_base_kva = power_base_kva
-        self.gain_kw_per_pu = gain_kw_per_pu
+        self.k_charge = k_charge
+        self.k_discharge = k_discharge
 
     def reset(self):
         pass
 
     def action(self, state, _p_charge_max_pu, _p_discharge_max_pu):
         voltage = float(state["bus"]["v_before_pu"])
-        power_kw = self.gain_kw_per_pu * (
-            voltage - self.reference_voltage_pu
-        )
+        diff = voltage - self.reference_voltage_pu
+
+        if diff > 0:
+            power_kw = diff * self.k_charge
+        else:
+            power_kw = diff * self.k_discharge
         return power_kw / self.power_base_kva, 0.0
 
 
@@ -52,17 +65,18 @@ def create_strategy(config):
         raise ValueError(f"Voltage baseline {voltage_path} has no valid values for {column}")
     reference_voltage_pu = float(voltages.mean())
     power_base_kva = float(case.base.s_base_kva)
-    gain_kw_per_pu = float(config.get("k", K))
-    if gain_kw_per_pu < 0:
-        raise ValueError("K must be nonnegative")
+    k_charge = float(config.get("k_charge", Kcharge))
+    k_discharge = float(config.get("k_discharge", Kdis))
 
     strategy = VoltageProportionalStrategy(
         reference_voltage_pu,
         power_base_kva,
-        gain_kw_per_pu,
+        k_charge,
+        k_discharge,
     )
     return strategy, {
-        "k_kw_per_pu": gain_kw_per_pu,
+        "k_charge_kw_per_pu": k_charge,
+        "k_discharge_kw_per_pu": k_discharge,
         "reference_voltage_pu": reference_voltage_pu,
         "reference_bus": bus,
         "reference_phase": BASELINE_PHASE,

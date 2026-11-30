@@ -323,11 +323,12 @@ prints that it is reusing the cached dataset. The baseline contains voltage
 traces for all buses and phases and is saved under
 `results/datasets/{case}/no_bess_voltages/`.
 
-Adjust `K` in `learning/algorithms/rule_based/voltage_proportional.py` to set
-the requested active power in kW per pu voltage deviation (currently 5000).
-Positive power charges and negative power discharges. The environment applies
-the BESS power and SoC limits. Results, including requested/measured power,
-SoC, cost and grid flows, are saved under
+Adjust `Kcharge` and `Kdis` in
+`learning/algorithms/rule_based/voltage_proportional.py` to set the requested
+active power in kW per pu voltage deviation for charging and discharging,
+respectively. Positive power charges and negative power discharges. The
+environment applies the BESS power and SoC limits. Results, including
+requested/measured power, SoC, cost and grid flows, are saved under
 `results/test/other/rule_based/voltage_proportional/`.
 
 To select the price-based alternative, set `ALGORITHM` in `test_rule_based.py`
