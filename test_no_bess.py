@@ -9,7 +9,7 @@ CASE_PATH = Path(__file__).resolve().parent / "data" / "switzerland" / "5bus" #"
 DEVICE = "b1"
 START_DATE = "2024-01-01"
 END_DATE = "2024-01-10"
-DAY = "2024-01-03"  # Day used for daily plots.
+DAY = "2024-01-01"  # Day used for daily plots.
 OUTPUT_DIR = Path("results/test/other/no_bess")
 
 def main(config, output=OUTPUT_DIR):
