@@ -12,7 +12,7 @@ from learning.networks.mlp import MLP
 
 
 class Hyperparameter:
-    def __init__(self, hidden_size=64, learning_rate=1e-3, batch_size=64, epochs=100):
+    def __init__(self, hidden_size=128, learning_rate=1e-3, batch_size=64, epochs=100):
         self.learning_rate = learning_rate
         self.hidden_size = hidden_size
         self.batch_size = batch_size

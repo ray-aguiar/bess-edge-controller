@@ -20,13 +20,13 @@ DATASET_CONFIG = {
     "end_date": "2023-12-31",
     "window": 96,
     "block_weeks": 1,
-    "extra_features": {}#{"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"], "grid": ["buy_price_01"]},  # Use {} for no extra features.
+    "extra_features": {"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"], "grid": ["buy_price_01"]}#{"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"], "grid": ["buy_price_01"]},  # Use {} for no extra features.
 }
 
-ARCHITECTURE = "mlp"  # "mlp" or "lstm"
+ARCHITECTURE = "lstm"  # "mlp" or "lstm"
 TRAINING = "supervised"
 EVAL_FRACTION = 0.2
-HYPERPARAMETERS = Hyperparameter(hidden_size=64, learning_rate=1e-3, batch_size=64, epochs=100)
+HYPERPARAMETERS = Hyperparameter(hidden_size=128, learning_rate=1e-3, batch_size=128, epochs=100)
 SEED = 42
 MAX_ITERATIONS = 1
 
