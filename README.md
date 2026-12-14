@@ -28,18 +28,21 @@ run:
 ```
 
 Training reuses matching `x.pt`/`y.pt` tensors when available, otherwise it
-generates the teacher dataset first. Set `"extra_features": {}` to disable
-optional inputs. Datasets are saved under `results/datasets/`, and changing
-the architecture lets you train another model from the same data.
+generates the teacher dataset first. By default, `train.py` trains both MLP
+and LSTM models for each feature configuration in `EXTRA_FEATURES_BLOCKS`.
+Edit `ARCHITECTURE` to `"mlp"` or `"lstm"` to run just one architecture, or
+edit the architecture and feature lists to choose a smaller batch. Datasets
+are saved under `results/datasets/`.
 
 The best validation-MSE model is saved as `best.pt` under `results/train/`.
 Its dataset name identifies the selected case, dates, window and features.
 
 ## Test
 
-In [test.py](test.py), select the model architecture, matching
-`MODEL_EXTRA_FEATURES`, seed and test dates. These settings must match the
-training configuration recorded with the checkpoint.
+In [test.py](test.py), select the architecture batch, feature configurations,
+seed and test dates. Its `ARCHITECTURE` and `EXTRA_FEATURES_BLOCKS` settings
+should match those used in [train.py](train.py); the script tests every
+configured checkpoint and reports an error if one has not been trained.
 
 ```powershell
 .\.venv\Scripts\python.exe test.py
@@ -48,12 +51,11 @@ training configuration recorded with the checkpoint.
 Results are saved under `results/test/`, including cost/reward, SoC and electrical
 CSV measurements. Date ranges include `start_date` and exclude `end_date`.
 
-For comparison baselines, run [test_no_bess.py](test_no_bess.py) to disable
-the battery, [test_rule_based.py](test_rule_based.py) to evaluate a rule-based
-controller, or [test_opt.py](test_opt.py) for a full-horizon optimization
-benchmark. `test_opt.py` optimizes the whole selected interval with perfect
-foresight, then replays that schedule in OpenDSS. Its optimization cost is an
-idealized reference for comparison with the neural-network and rule-based
-controllers, not a real-time control policy.
+For comparison baselines, configure `TEST_MODE` at the top of
+[test_other.py](test_other.py) as `"no_bess"`, `"rule_based"` or `"opt"`.
+For rule-based testing, choose `"voltage_proportional"` or
+`"price_moving_average"` with `RULE`. The optimization mode solves the whole
+selected interval with perfect foresight, then replays that schedule in
+OpenDSS; its cost is an idealized reference, not a real-time control policy.
 
 See [docs/](docs/README.md) for configuration details, formulation and research experiments.

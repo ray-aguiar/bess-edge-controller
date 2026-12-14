@@ -12,8 +12,8 @@ The project includes two editable Git submodules:
 - [opendss_environment](https://github.com/TeradaZenichi/powerflow-opendss-environment): electrical simulation through a Gymnasium environment.
 
 Research scope, formulation and experiment records are in [docs/](README.md).
-The root Python entry points include `train.py`, `test.py`, `test_opt.py`,
-`test_rule_based.py` and `test_no_bess.py`. Essential helpers live in `tools/`;
+The root Python entry points include `train.py`, `test.py` and `test_other.py`.
+Essential helpers live in `tools/`;
 standalone verification and profile-generation scripts live in `tools/scripts/`.
 MLP, LSTM and supervised behavior cloning are implemented, alongside
 voltage-proportional and price-moving-average rule-based controllers.
@@ -125,21 +125,22 @@ separately in `train.py`.
 
 ## Train a behavior-cloning policy
 
-Choose `ARCHITECTURE`, training hyperparameters, evaluation fraction and seed
-in `train.py`, then run:
+Choose the architecture batch, `EXTRA_FEATURES_BLOCKS`, training
+hyperparameters, evaluation fraction and seed in `train.py`, then run:
 
 ```powershell
 .\.venv\Scripts\python.exe train.py
 ```
 
-Training loads `x.pt` and `y.pt` (generating them first only if needed), makes
-the seeded train/evaluation split, and saves model checkpoints under
-`results/train/`. The best checkpoint is saved as `best.pt` in its model
-output directory.
-Change `ARCHITECTURE` to `"lstm"` to train an LSTM from the same dataset;
-teacher data does not need to be regenerated. The checkpoint's
-`training.json` keeps the dataset features and configuration required by
-`test.py`.
+By default, training loops over both MLP and LSTM and all four configured
+feature selections (no extras, time extras, grid extras, and both). Existing
+matching datasets are reused; missing datasets are generated. Each run makes
+the seeded train/evaluation split and saves its best checkpoint as `best.pt`
+under `results/train/`. Set `ARCHITECTURE` to `"mlp"` or `"lstm"` to limit the
+architecture batch, and edit `EXTRA_FEATURES_BLOCKS` to choose feature
+selections. Teacher data is shared between architectures when the dataset
+configuration is the same. Each checkpoint's `training.json` records its
+features and configuration for `test.py`.
 
 Optional `extra_features` in `train.py` adds pre-action measurements
 and communicated device signals without changing the controlled BESS or its P/Q targets:
@@ -188,7 +189,12 @@ The six core inputs come first; extra paths are sorted by group, identifier and 
 checkpoints without extras. The test evaluator controls the selected BESS,
 keeps other BESS commands at P=Q=0, and uses available PV with Q=0.
 
-Set `ARCHITECTURE` in `train.py` to `"mlp"` or `"lstm"`. The LSTM reads
+`train.py` and `test.py` use the same `ARCHITECTURE` and
+`EXTRA_FEATURES_BLOCKS` settings by default, so one test run covers each
+matching checkpoint. If you limit or change the training batch, make the same
+change in `test.py`. Every selected architecture/feature combination must
+have a trained checkpoint; a missing checkpoint is reported explicitly.
+The LSTM reads
 `[batch, window, features]` in chronological order and uses its last output
 to predict the current BESS P/Q action. It has one recurrent layer; `hidden_size`
 sets its width. Its hidden state starts at zero for each window, so memory is
@@ -225,13 +231,12 @@ supply a new `Hyperparameter` object per trial and compare validation MSE.
 
 ## Test a trained policy
 
-`test.py` loads an MLP or LSTM checkpoint and runs it in OpenDSS between the selected
-dates. Set `config["architecture"]` manually to `"mlp"` or `"lstm"`, matching the
-checkpoint. It reads the architecture dimensions, observation window and device ID
-from `training.json` next to the checkpoint. The test main block selects the architecture and `MODEL_EXTRA_FEATURES`; set
-both to match the training run. `main()` accepts a single checkpoint. Set the
-model path, dates, output
-folder and seed in its main block, or call:
+`test.py` tests the selected model batch in OpenDSS between the configured
+dates. Its `ARCHITECTURE` may be `"mlp"`, `"lstm"` or `"all"`; the feature
+selections in `EXTRA_FEATURES_BLOCKS` must match the training runs. It reads
+each checkpoint's architecture dimensions, observation window and device ID
+from its `training.json`. `run_all()` finds and evaluates each matching
+`best.pt`; the lower-level `main()` still accepts one checkpoint, for example:
 
 ```python
 from test import main
@@ -293,22 +298,19 @@ a fraction. Branch P/Q is positive entering the element from the listed bus;
 both terminal directions are saved. BESS P is positive when charging and Q
 is positive for injection. CSV export lives in `tools/export_results.py`.
 
-The no-BESS baseline is available with:
+The consolidated baseline and benchmark script is `test_other.py`. Set its
+top-level `TEST_MODE` to `"no_bess"`, `"rule_based"` or `"opt"`, then run:
 
 ```powershell
-.\.venv\Scripts\python.exe test_no_bess.py
+.\.venv\Scripts\python.exe test_other.py
 ```
 
-It runs the same fixed-PV OpenDSS evaluation with BESS commands disabled and
-writes results to `results/test/other/no_bess/`.
+For `"no_bess"`, it runs the fixed-PV OpenDSS evaluation with BESS commands
+disabled and writes results to `results/test/other/no_bess/`.
 
-For a simple rule-based baseline, run:
-
-```powershell
-.\.venv\Scripts\python.exe test_rule_based.py
-```
-
-The `voltage_proportional` rule compares the current phase-a voltage at the
+For `"rule_based"`, set `RULE` to `"voltage_proportional"` or
+`"price_moving_average"`. The `voltage_proportional` rule compares the current
+phase-a voltage at the
 BESS bus with that bus's mean voltage from a fixed-PV, zero-BESS-dispatch
 OpenDSS baseline. If the required baseline CSV is missing, the script generates
 it and prints a message; otherwise, it prints that it is reusing the cached
@@ -324,8 +326,7 @@ environment applies the BESS power and SoC limits. Results, including
 requested/measured power, SoC, cost and grid flows, are saved under
 `results/test/other/rule_based/voltage_proportional/`.
 
-To select the price-based alternative, set `ALGORITHM` in `test_rule_based.py`
-to `price_moving_average`. It uses a 96-interval (24-hour) moving average,
+The `price_moving_average` rule uses a 96-interval (24-hour) moving average,
 initialized from prices immediately before the test period, and charges or
 discharges at 20% of the configured power limit when the current price is
 below or above that average. Change `WINDOW` and `POWER_FRACTION` in
@@ -333,14 +334,16 @@ below or above that average. Change `WINDOW` and `POWER_FRACTION` in
 
 ## Compare with full-horizon optimization
 
-Run [test_opt.py](../test_opt.py) as a theoretical comparison for trained and
-rule-based controllers. It solves one optimization over the entire selected
-interval using the available profiles as perfect foresight, then replays the
-optimized schedule in OpenDSS. The optimization cost is an idealized benchmark,
-not the result of a real-time policy.
+Set `TEST_MODE = "opt"` in [test_other.py](../test_other.py) for a theoretical
+comparison with trained and rule-based controllers. It solves one optimization
+over the entire selected interval using the available profiles as perfect
+foresight, then replays the optimized schedule in OpenDSS. The optimization
+cost is an idealized benchmark, not the result of a real-time policy. Configure
+the case, dates and device at the top of `test_other.py`; this script does not
+use command-line arguments.
 
 ```powershell
-.\.venv\Scripts\python.exe test_opt.py --case data\switzerland\5bus --start-date 2024-01-01 --end-date 2024-01-10
+.\.venv\Scripts\python.exe test_other.py
 ```
 
 The end date is exclusive. Results include optimized and simulated costs,

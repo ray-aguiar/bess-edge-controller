@@ -14,15 +14,20 @@ from tools.plot_results import create_plots
 from train import DATASET_CONFIG
 
 
-CASE_PATH = Path(__file__).resolve().parent / "data" / "switzerland" / "5bus" #"5bus-switzerland"
-ARCHITECTURE = "mlp"
+ROOT = Path(__file__).resolve().parent
+CASE_PATH = ROOT / "data" / "switzerland" / "5bus"
+ARCHITECTURE = "all"  # "mlp", "lstm", or "all"
+ARCHITECTURES = ("mlp", "lstm")
 TRAINING = "supervised"
-MODEL_EXTRA_FEATURES = {} # Choose the same feature selection used in train.py.
-# Examples:
-# MODEL_EXTRA_FEATURES = {"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"]}
-# MODEL_EXTRA_FEATURES = {"grid": ["buy_price_01"]}
-# MODEL_EXTRA_FEATURES = {"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"],
-#                         "grid": ["buy_price_01"]}
+EXTRA_FEATURES_BLOCKS = [
+    {},
+    {"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"]},
+    {"grid": ["buy_price_01"]},
+    {
+        "time": ["hour_sin", "hour_cos", "month_sin", "month_cos"],
+        "grid": ["buy_price_01"],
+    },
+]
 DAY = "2024-01-03" # Day data used for daily plots
 SEED = 42
 START_DATE = "2024-01-01"
@@ -63,23 +68,49 @@ def main(model_path, config, output="results/test", seed=0):
 
 
 def test_output_directory(model_folder):
-    relative_path = Path(model_folder).relative_to("results/train")
-    return Path("results/test") / relative_path
+    model_folder = Path(model_folder)
+    if not model_folder.is_absolute():
+        model_folder = ROOT / model_folder
+    relative_path = model_folder.relative_to(ROOT / "results" / "train")
+    return ROOT / "results" / "test" / relative_path
+
+
+def run_all():
+    if ARCHITECTURE not in (*ARCHITECTURES, "all"):
+        raise ValueError("ARCHITECTURE must be 'mlp', 'lstm', or 'all'")
+    architectures = ARCHITECTURES if ARCHITECTURE == "all" else (ARCHITECTURE,)
+
+    for model_architecture in architectures:
+        for i, extra_features in enumerate(EXTRA_FEATURES_BLOCKS):
+            print("\n" + "=" * 70)
+            print(f"{model_architecture.upper()} TEST {i + 1}/{len(EXTRA_FEATURES_BLOCKS)}")
+            print(f"Extra features: {extra_features}")
+            print("=" * 70)
+
+            model_config = DATASET_CONFIG | {"extra_features": extra_features}
+            model_folder = (
+                ROOT / "results" / "train" / TRAINING / model_architecture
+                / dataset_directory(model_config).name
+                / f"seed_{SEED}" / "trial_0"
+            )
+            model_path = model_folder / "best.pt"
+            if not model_path.is_file():
+                raise FileNotFoundError(
+                    f"No trained model found for architecture={model_architecture}, "
+                    f"extra_features={extra_features} at {model_path}."
+                )
+
+            config = {
+                "case": str(CASE_PATH),
+                "architecture": model_architecture,
+                "training": TRAINING,
+                "start_date": START_DATE,
+                "end_date": END_DATE,
+            }
+            output_dir = test_output_directory(model_folder)
+            main(model_path, config, output=output_dir, seed=SEED)
+            create_plots(input_dir=output_dir, day=DAY)
 
 
 if __name__ == "__main__":
-    model_config = DATASET_CONFIG | {"extra_features": MODEL_EXTRA_FEATURES}
-    model_folder = (Path("results/train") / TRAINING / ARCHITECTURE
-                    / dataset_directory(model_config).name / f"seed_{SEED}" / "trial_0")
-    model_path = model_folder / "best.pt"
-    if not model_path.is_file():
-        raise FileNotFoundError(
-            f"No trained model found for MODEL_EXTRA_FEATURES={MODEL_EXTRA_FEATURES} at {model_path}. "
-            "Set MODEL_EXTRA_FEATURES to the training feature selection or train that configuration first."
-        )
-    config = {"case": str(CASE_PATH), "architecture": ARCHITECTURE, "training": TRAINING,
-              "start_date": START_DATE, "end_date": END_DATE}
-    output_dir = test_output_directory(model_folder)
-
-    records, summary = main(model_path, config, output=output_dir, seed=SEED)
-    create_plots(input_dir=output_dir, day=DAY)
+    run_all()
