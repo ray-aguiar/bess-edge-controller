@@ -28,7 +28,7 @@ RULE = "voltage_proportional"
 
 
 def _output_directory(mode, rule=None):
-    name = rule if mode == "rule_based" else mode
+    name = f"rule_based/{rule}" if mode == "rule_based" else mode
     return ROOT / "results" / "test" / "other" / name
 
 

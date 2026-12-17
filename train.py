@@ -20,7 +20,8 @@ DATASET_CONFIG = {
     "end_date": "2023-12-31",
     "window": 96,
     "block_weeks": 1,
-    "extra_features": {},
+    "extra_features": {"time": ["hour_sin", "hour_cos", "month_sin", "month_cos"],
+            "grid": ["buy_price_01"]},
 }
 
 ARCHITECTURE = "all"  # "mlp", "lstm", or "all"
